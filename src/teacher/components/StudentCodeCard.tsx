@@ -20,16 +20,20 @@ export const StudentCodeCard = ({ studentId, studentName }: { studentId: string;
   return (
     <div className="u-card grid gap-3">
       <div className="flex items-start gap-3">
-        <span className="u-ib gl flex-none" aria-hidden="true">
+        <span className="u-ib flex-none" aria-hidden="true">
           <KeyRound className="u-i m" strokeWidth={2} />
         </span>
+        {/* The status tag sits by the title (and drops under it when narrow),
+            so the text keeps the card's full width on a phone. */}
         <div className="min-w-0 flex-1">
-          <h2>{t("us.tg.cardTitle")}</h2>
-          <p className="u-sub !m-0">{t("us.tg.cardSub")}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="!m-0">{t("us.tg.cardTitle")}</h2>
+            {status?.enabled && (
+              <Tag tone={status.linked ? "ok" : "mu"}>{status.linked ? t("us.tg.linked") : t("us.tg.notLinked")}</Tag>
+            )}
+          </div>
+          <p className="u-sub !mb-0 !mt-1">{t("us.tg.cardSub")}</p>
         </div>
-        {status?.enabled && (
-          <Tag tone={status.linked ? "ok" : "mu"}>{status.linked ? t("us.tg.linked") : t("us.tg.notLinked")}</Tag>
-        )}
       </div>
       <Button type="button" onClick={() => setOpen(true)} leftIcon={<Send size={16} />}>
         {status?.pendingCodeExpiresAt ? t("us.tg.newCode") : t("us.tg.makeCode")}

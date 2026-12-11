@@ -211,18 +211,20 @@ export const StudentDetailPage = () => {
           {student.status === "inactive" && <span className="u-chip">{t("students.inactive")}</span>}
         </div>
         {(student.email || student.phone) && (
-          <p className="break-all text-sm opacity-90">
-            {[student.phone, student.email].filter(Boolean).join(" · ")}
+          <p className="flex max-w-full flex-wrap justify-center gap-x-3 gap-y-0.5 text-sm opacity-90">
+            {student.phone && <span className="whitespace-nowrap">{student.phone}</span>}
+            {student.email && <span className="min-w-0 [overflow-wrap:anywhere]">{student.email}</span>}
           </p>
         )}
-        {/* Icon + caption, so every action says what it does. */}
-        <div className="u-sd-acts mt-1.5 flex gap-3.5">
+        {/* Icon + caption, so every action says what it does. Equal columns:
+            the row always fits a phone (deleting is at the bottom of the page). */}
+        <div className="u-sd-acts mt-1.5">
           {student.phone && (
             <a className="u-sd-act" href={`tel:${student.phone}`}>
               <span className="u-ib gl" aria-hidden="true">
                 <Phone className="u-i m" strokeWidth={2} />
               </span>
-              {t("us.people.actCall")}
+              <span className="u-sd-lbl">{t("us.people.actCall")}</span>
             </a>
           )}
           {student.email && (
@@ -230,32 +232,26 @@ export const StudentDetailPage = () => {
               <span className="u-ib gl" aria-hidden="true">
                 <Mail className="u-i m" strokeWidth={2} />
               </span>
-              {t("us.people.actEmail")}
+              <span className="u-sd-lbl">{t("us.people.actEmail")}</span>
             </a>
           )}
           <Link className="u-sd-act" to={`/chat/${student.id}`}>
             <span className="u-ib gl" aria-hidden="true">
               <MessageCircle className="u-i m" strokeWidth={2} />
             </span>
-            {t("us.chat.action")}
+            <span className="u-sd-lbl">{t("us.chat.action")}</span>
           </Link>
           <button type="button" className="u-sd-act" onClick={() => setIsTelegramOpen(true)}>
             <span className="u-ib gl" aria-hidden="true">
               <Send className="u-i m" strokeWidth={2} />
             </span>
-            {t("us.tg.action")}
+            <span className="u-sd-lbl">{t("us.tg.action")}</span>
           </button>
           <button type="button" className="u-sd-act" onClick={() => setIsEditOpen(true)}>
             <span className="u-ib gl" aria-hidden="true">
               <Pencil className="u-i m" strokeWidth={2} />
             </span>
-            {t("us.people.actEdit")}
-          </button>
-          <button type="button" className="u-sd-act" onClick={handleDelete} disabled={deleteStudent.isPending}>
-            <span className="u-ib gl" aria-hidden="true">
-              <Trash2 className="u-i m" strokeWidth={2} />
-            </span>
-            {t("us.people.actArchive")}
+            <span className="u-sd-lbl">{t("us.people.actEdit")}</span>
           </button>
         </div>
       </section>
@@ -474,6 +470,17 @@ export const StudentDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Destructive, so it sits apart from the quick actions (like iOS Contacts). */}
+      <button
+        type="button"
+        className="u-btn er block u-sec"
+        onClick={handleDelete}
+        disabled={deleteStudent.isPending}
+      >
+        <Trash2 className="u-i" strokeWidth={2} aria-hidden="true" />
+        {t("us.people.deleteStudent")}
+      </button>
 
       <GiveCoinSheet open={isCoinOpen} onClose={() => setIsCoinOpen(false)} studentId={student.id} />
       <TelegramLinkModal

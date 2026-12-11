@@ -1744,12 +1744,30 @@ a.u-chip:active {
   min-height: 44px;
 }
 
-/* Student detail hero: icon actions with a caption underneath. */
+/* Student detail hero: icon actions with a caption underneath, in equal
+ * columns that always fit the hero (no row wider than a phone). */
+.u-sd-acts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: calc(100% + 24px);
+  max-width: 420px;
+  margin-inline: -12px;
+}
+.u-sd-lbl {
+  max-width: 100%;
+  font-size: 11.5px;
+  letter-spacing: -0.1px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .u-sd-act {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  min-width: 56px;
+  gap: 5px;
+  min-width: 0;
   border: 0;
   background: none;
   color: inherit;
@@ -1975,9 +1993,21 @@ html.u-lock body {
  * the screen between the top bar and the tab bar; only the list scrolls. The
  * large title is hidden (the top bar shows the compact "Chat" title). */
 @media (max-width: 599px) {
+  /* The document itself never scrolls here (no rubber-band either). */
+  html:has(.u-app.is-chat-list),
+  html:has(.u-app.is-chat-list) body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  html:has(.u-app.is-chat-list) .us {
+    min-height: 0;
+  }
+  /* Pinned to the screen: iOS Safari can't scroll the page under it, whatever
+   * its toolbars do to 100dvh. */
   .u-app.is-chat-list {
-    height: 100vh;
-    height: 100dvh;
+    position: fixed;
+    inset: 0;
+    height: auto;
     min-height: 0;
     padding-bottom: 0;
     overflow: hidden;
@@ -2017,5 +2047,9 @@ html.u-lock body {
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .u-app.is-chat-list .tg-rows::-webkit-scrollbar {
+    display: none;
   }
 }
