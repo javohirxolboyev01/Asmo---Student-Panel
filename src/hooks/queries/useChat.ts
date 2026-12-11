@@ -5,7 +5,7 @@
 // refetched only when that time changes (it doesn't poll on its own).
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { API_URL, ApiError, apiGet, apiPost, tokenStorage } from "@/services/apiClient";
+import { API_URL, ApiError, apiDelete, apiGet, apiPost, tokenStorage } from "@/services/apiClient";
 
 export type ChatKind = "text" | "photo" | "voice" | "video_note" | "video";
 export type OutgoingMediaKind = "photo" | "voice" | "video_note";
@@ -122,6 +122,26 @@ export const useSendChatMutation = (studentId: string) => {
     onSuccess: (message) => {
       queryClient.setQueryData<ChatThread>(keys.thread(studentId), (old) =>
         old ? { ...old, messages: [...old.messages, message] } : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: keys.list });
+    },
+  });
+};
+
+/**
+ * Deletes a message from the thread (staff's or the family's). Within 48 hours
+ * the server also deletes it from the family's Telegram (`fromTelegram`).
+ */
+export const useDeleteChatMessageMutation = (studentId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: string) =>
+      apiDelete<{ id: string; fromTelegram: boolean }>(
+        `/teacher/chats/${studentId}/messages/${encodeURIComponent(messageId)}`,
+      ),
+    onSuccess: (_, messageId) => {
+      queryClient.setQueryData<ChatThread>(keys.thread(studentId), (old) =>
+        old ? { ...old, messages: old.messages.filter((m) => m.id !== messageId) } : old,
       );
       void queryClient.invalidateQueries({ queryKey: keys.list });
     },

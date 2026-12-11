@@ -12,7 +12,7 @@ import { asyncRoute, requireAuth, requireRole, validate } from "../../middleware
 import { newId } from "../../utils/ids.js";
 import { assertStudent, studentScope, uid } from "../../utils/teacherScope.js";
 import { TelegramApiError, tg, tgFileUrl } from "../telegram/telegram.api.js";
-import { MAX_CAPTION, MAX_CHAT_TEXT, sendMediaToFamily, sendToFamily } from "../chat/chat.telegram.js";
+import { MAX_CAPTION, MAX_CHAT_TEXT, deleteFromFamily, sendMediaToFamily, sendToFamily } from "../chat/chat.telegram.js";
 import { MediaFormatError, prepareForTelegram } from "../chat/chat.media.js";
 import { nudgeArchiver } from "../chat/chat.archive.js";
 
@@ -198,13 +198,22 @@ teacherChatRouter.post(
     const telegramId = deliverable(student, res);
     if (!telegramId) return;
     const senderName = await staffName(req);
+    let tgMessageIds: number[];
     try {
-      await sendToFamily(telegramId, senderName, req.body.text);
+      tgMessageIds = await sendToFamily(telegramId, senderName, req.body.text);
     } catch (error) {
       return telegramFailed(error, res);
     }
     const message = await prisma.chatMessage.create({
-      data: { id: newId(), studentId: student.id, fromStudent: false, senderName, text: req.body.text, isRead: true },
+      data: {
+        id: newId(),
+        studentId: student.id,
+        fromStudent: false,
+        senderName,
+        text: req.body.text,
+        isRead: true,
+        tgMessageIds,
+      },
     });
     nudgeArchiver();
     res.status(201).json(toMessage(message));
@@ -265,10 +274,39 @@ teacherChatRouter.post(
         fileId: sent.fileId,
         duration: sent.duration,
         isRead: true,
+        tgMessageIds: sent.messageIds,
       },
     });
     nudgeArchiver();
     res.status(201).json(toMessage(message));
+  }),
+);
+
+/**
+ * Staff delete a message (theirs or the family's) from the thread. Within
+ * Telegram's 48 hours it is deleted from the family's Telegram chat too; the
+ * copy in the private archive channel stays (that's the staff log).
+ */
+teacherChatRouter.delete(
+  "/teacher/chats/:studentId/messages/:messageId",
+  ...staff,
+  validate(
+    z.object({
+      body: noBody,
+      params: studentParam.extend({ messageId: z.string().min(1) }),
+      query: z.object({}).passthrough(),
+    }),
+  ),
+  asyncRoute(async (req: any, res: any) => {
+    const student = await assertStudent(req, req.params.studentId);
+    const message = await prisma.chatMessage.findFirst({
+      where: { id: req.params.messageId, studentId: student.id },
+      select: { id: true, tgMessageIds: true, createdAt: true },
+    });
+    if (!message) return res.status(404).json({ error: "Not found" });
+    const fromTelegram = config.telegram.botToken ? await deleteFromFamily(student.telegramId, message) : false;
+    await prisma.chatMessage.deleteMany({ where: { id: message.id } });
+    res.json({ id: message.id, fromTelegram });
   }),
 );
 

@@ -424,6 +424,9 @@ model ChatMessage {
   archiveMessageId Int?
   archiveFileId    String?
   archivedAt       DateTime?
+  /// The message's ids in the family's Telegram chat (a round video is two:
+  /// the sender line + the video), so staff can delete it there too.
+  tgMessageIds     Int[]     @default([])
   /// Incoming messages: seen by staff in the panel.
   isRead      Boolean  @default(false)
   createdAt   DateTime @default(now())

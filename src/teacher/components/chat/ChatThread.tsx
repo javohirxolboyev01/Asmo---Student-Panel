@@ -3,18 +3,32 @@
 // the right), time + ticks inside the bubble, sticky day pills, a jump-down
 // button, and messages that appear at once with a clock until Telegram takes
 // them. Fills its parent's height; used by the phone page and the laptop window.
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ChevronDown, ChevronLeft, UserRound } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronLeft, Copy, Trash2, UserRound } from "lucide-react";
 import {
   chatMediaCache,
   useChatThreadQuery,
+  useDeleteChatMessageMutation,
   useSendChatMediaMutation,
   useSendChatMutation,
   type ChatMessage,
   type OutgoingMediaKind,
 } from "@/hooks/queries/useChat";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useConfirm } from "@/hooks/useConfirm";
 import { useAuthStore } from "@/stores/authStore";
 import { ApiError } from "@/services/apiClient";
 import { toast, getErrorMessage } from "@/lib/toast";
@@ -49,6 +63,112 @@ interface Pending extends ChatMessage {
   status: "sending" | "failed";
   blob?: Blob;
 }
+
+// ── Message menu: right click (mouse) or long press (touch) ──
+
+const LONG_PRESS_MS = 450;
+
+/** Opens the message menu on right click / long press; swallows the click a long press ends with. */
+const useMessageMenu = (onMenu?: (x: number, y: number) => void) => {
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    start.current = null;
+  };
+  useEffect(() => cancel, []);
+  if (!onMenu) return {};
+  return {
+    onContextMenu: (e: ReactMouseEvent) => {
+      e.preventDefault();
+      cancel();
+      onMenu(e.clientX, e.clientY);
+    },
+    onPointerDown: (e: ReactPointerEvent) => {
+      fired.current = false;
+      if (e.pointerType === "mouse") return;
+      const { clientX: x, clientY: y } = e;
+      start.current = { x, y };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        start.current = null;
+        navigator.vibrate?.(10);
+        onMenu(x, y);
+      }, LONG_PRESS_MS);
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      const s = start.current;
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onClickCapture: (e: ReactMouseEvent) => {
+      // The finger lifting after a long press must not open the photo / play the voice.
+      if (fired.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired.current = false;
+      }
+    },
+  };
+};
+
+const MessageMenu = ({
+  x,
+  y,
+  canCopy,
+  onCopy,
+  onDelete,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  canCopy: boolean;
+  onCopy: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) => {
+  const { t } = useTranslation();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose]);
+  const w = 190;
+  const h = canCopy ? 96 : 52;
+  const left = Math.max(8, Math.min(x, window.innerWidth - w - 8));
+  const top = y + h + 8 > window.innerHeight ? Math.max(8, y - h) : y;
+  return createPortal(
+    <div
+      className="tg-menu-layer"
+      onClick={onClose}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="tg-menu" role="menu" style={{ left, top, width: w }} onClick={(e) => e.stopPropagation()}>
+        {canCopy && (
+          <button type="button" role="menuitem" onClick={onCopy}>
+            <Copy strokeWidth={2} />
+            {t("us.chat.copy")}
+          </button>
+        )}
+        <button type="button" role="menuitem" className="danger" onClick={onDelete}>
+          <Trash2 strokeWidth={2} />
+          {t("us.chat.delete")}
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+};
 
 // ── Ticks, clock, tail ──
 
@@ -87,6 +207,8 @@ const Bubble = ({
   sender,
   onRetry,
   onDrop,
+  onMenu,
+  menuOpen,
 }: {
   studentId: string;
   m: ChatMessage;
@@ -99,8 +221,12 @@ const Bubble = ({
   sender: string;
   onRetry?: () => void;
   onDrop?: () => void;
+  /** Saved messages only: opens the copy / delete menu at that point. */
+  onMenu?: (x: number, y: number) => void;
+  menuOpen?: boolean;
 }) => {
   const { t } = useTranslation();
+  const menuHandlers = useMessageMenu(onMenu);
   const out = !m.fromStudent;
   const round = m.kind === "video_note";
   const visual = m.kind === "photo" || m.kind === "video";
@@ -114,6 +240,7 @@ const Bubble = ({
     visual && "visual",
     visual && !m.text && "bare-visual",
     status === "sending" && "sending",
+    menuOpen && "menu-open",
   ]
     .filter(Boolean)
     .join(" ");
@@ -142,7 +269,7 @@ const Bubble = ({
     );
 
   return (
-    <div className={cls}>
+    <div className={cls} {...menuHandlers}>
       {body}
       {status === "failed" && (
         <div className="tg-failed">
@@ -178,6 +305,10 @@ export const ChatThread = ({
   const { data, isLoading, error, refetch } = useChatThreadQuery(studentId);
   const sendText = useSendChatMutation(studentId);
   const sendMedia = useSendChatMediaMutation(studentId);
+  const removeMessage = useDeleteChatMessageMutation(studentId);
+  const { confirm, confirmModal } = useConfirm();
+  const [menu, setMenu] = useState<{ m: ChatMessage; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const me = useAuthStore((s) => s.user);
   const myName = me ? `${me.firstName} ${me.lastName ?? ""}`.trim() : "";
   const [pending, setPending] = useState<Pending[]>([]);
@@ -283,6 +414,34 @@ export const ChatThread = ({
       status: "sending",
       blob,
     };
+  };
+
+  // ── Message menu actions ──
+
+  const copyMessage = async (m: ChatMessage) => {
+    setMenu(null);
+    try {
+      await navigator.clipboard.writeText(m.text);
+      toast.success(t("us.chat.copied"));
+    } catch {
+      toast.error(t("common.error"));
+    }
+  };
+
+  const deleteMessage = async (m: ChatMessage) => {
+    setMenu(null);
+    const ok = await confirm(t("us.chat.deleteConfirm"), {
+      title: t("us.chat.deleteTitle"),
+      confirmLabel: t("us.chat.delete"),
+    });
+    if (!ok) return;
+    try {
+      const { fromTelegram } = await removeMessage.mutateAsync(m.id);
+      if (fromTelegram || !data?.student.telegramLinked) toast.success(t("us.chat.deleted"));
+      else toast.info(t("us.chat.deletedPanelOnly"));
+    } catch (err) {
+      toast.error(getErrorMessage(err, t("common.error")));
+    }
   };
 
   const chatCls = ["tg-chat", compact && "compact", full && "full"].filter(Boolean).join(" ");
@@ -406,6 +565,8 @@ export const ChatThread = ({
                       sender={m.fromStudent ? name : otherStaff || t("us.chat.you")}
                       onRetry={m.pending ? () => void deliver(m.pending!) : undefined}
                       onDrop={m.pending ? () => drop(m.id) : undefined}
+                      onMenu={m.pending ? undefined : (x, y) => setMenu({ m, x, y })}
+                      menuOpen={menu?.m.id === m.id}
                     />
                   </Fragment>
                 );
@@ -418,6 +579,18 @@ export const ChatThread = ({
       {viewerId && viewerItems.some((v) => v.message.id === viewerId) && (
         <MediaViewer studentId={student.id} items={viewerItems} startId={viewerId} onClose={() => setViewerId(null)} />
       )}
+
+      {menu && (
+        <MessageMenu
+          x={menu.x}
+          y={menu.y}
+          canCopy={Boolean(menu.m.text)}
+          onCopy={() => void copyMessage(menu.m)}
+          onDelete={() => void deleteMessage(menu.m)}
+          onClose={closeMenu}
+        />
+      )}
+      {createPortal(confirmModal, document.body)}
 
       {!atBottom && (
         <button type="button" className="tg-down" onClick={jumpDown} aria-label={t("us.chat.toLatest")}>

@@ -103,7 +103,8 @@ async function sweep() {
     for (const row of await nextBatch()) {
       try {
         const copy = await archiveOne(row, chatId);
-        await prisma.chatMessage.update({ where: { id: row.id }, data: { ...copy, archivedAt: new Date() } });
+        // updateMany: staff may have deleted the message meanwhile.
+        await prisma.chatMessage.updateMany({ where: { id: row.id }, data: { ...copy, archivedAt: new Date() } });
         warned = false;
       } catch (error) {
         if (!(error instanceof TelegramApiError)) throw error;
@@ -119,7 +120,7 @@ async function sweep() {
         }
         // This one message can't be copied (e.g. its file expired): mark it and move on.
         logger.warn("Chat message not archived", { id: row.id, description: error.description });
-        await prisma.chatMessage.update({ where: { id: row.id }, data: { archivedAt: new Date() } });
+        await prisma.chatMessage.updateMany({ where: { id: row.id }, data: { archivedAt: new Date() } });
       }
       await new Promise((r) => setTimeout(r, GAP_MS));
     }

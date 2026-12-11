@@ -54,7 +54,16 @@ export async function receiveFromBot(studentId: string, message: any) {
     select: { id: true },
   });
   await prisma.chatMessage.create({
-    data: { id: newId(), studentId, fromStudent: true, kind: media.kind, text, fileId: media.fileId, duration: media.duration },
+    data: {
+      id: newId(),
+      studentId,
+      fromStudent: true,
+      kind: media.kind,
+      text,
+      fileId: media.fileId,
+      duration: media.duration,
+      tgMessageIds: [message.message_id],
+    },
   });
   nudgeArchiver();
 
@@ -73,14 +82,19 @@ export async function receiveFromBot(studentId: string, message: any) {
 
 const header = (senderName: string) => `💬 <b>${escapeHtml(senderName)}</b> (ustoz)`;
 
-/** Delivers a staff text reply to the student's Telegram (throws TelegramApiError on failure). */
-export const sendToFamily = (telegramId: string, senderName: string, text: string) =>
-  tg("sendMessage", {
+/**
+ * Delivers a staff text reply to the student's Telegram (throws TelegramApiError
+ * on failure). Returns the Telegram message ids (kept so it can be deleted).
+ */
+export async function sendToFamily(telegramId: string, senderName: string, text: string): Promise<number[]> {
+  const sent = await tg<{ message_id: number }>("sendMessage", {
     chat_id: telegramId,
     text: `${header(senderName)}:\n\n${escapeHtml(text)}`,
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
   });
+  return [sent.message_id];
+}
 
 export interface OutgoingFile {
   data: Buffer;
@@ -90,7 +104,7 @@ export interface OutgoingFile {
 
 /**
  * Delivers a staff photo / voice / round video. Returns the Telegram file_id
- * (what gets saved) and the duration Telegram reports.
+ * (what gets saved), the duration Telegram reports and the message ids.
  */
 export async function sendMediaToFamily(
   telegramId: string,
@@ -98,30 +112,61 @@ export async function sendMediaToFamily(
   kind: Exclude<ChatKind, "text" | "video">,
   file: OutgoingFile,
   caption: string,
-): Promise<{ fileId: string; duration: number | null }> {
+): Promise<{ fileId: string; duration: number | null; messageIds: number[] }> {
   const captionHtml = caption ? `${header(senderName)}:\n\n${escapeHtml(caption)}` : header(senderName);
   if (kind === "photo") {
-    const sent = await tgUpload<{ photo: { file_id: string }[] }>(
+    const sent = await tgUpload<{ message_id: number; photo: { file_id: string }[] }>(
       "sendPhoto",
       { chat_id: telegramId, caption: captionHtml, parse_mode: "HTML" },
       { field: "photo", ...file },
     );
-    return { fileId: sent.photo.at(-1)!.file_id, duration: null };
+    return { fileId: sent.photo.at(-1)!.file_id, duration: null, messageIds: [sent.message_id] };
   }
   if (kind === "voice") {
-    const sent = await tgUpload<{ voice: { file_id: string; duration?: number } }>(
+    const sent = await tgUpload<{ message_id: number; voice: { file_id: string; duration?: number } }>(
       "sendVoice",
       { chat_id: telegramId, caption: captionHtml, parse_mode: "HTML" },
       { field: "voice", ...file },
     );
-    return { fileId: sent.voice.file_id, duration: sent.voice.duration ?? null };
+    return { fileId: sent.voice.file_id, duration: sent.voice.duration ?? null, messageIds: [sent.message_id] };
   }
   // Round videos can't carry a caption: the sender line goes just before.
-  await tg("sendMessage", { chat_id: telegramId, text: `${header(senderName)}:`, parse_mode: "HTML" });
-  const sent = await tgUpload<{ video_note: { file_id: string; duration?: number } }>(
+  const line = await tg<{ message_id: number }>("sendMessage", {
+    chat_id: telegramId,
+    text: `${header(senderName)}:`,
+    parse_mode: "HTML",
+  });
+  const sent = await tgUpload<{ message_id: number; video_note: { file_id: string; duration?: number } }>(
     "sendVideoNote",
     { chat_id: telegramId },
     { field: "video_note", ...file },
   );
-  return { fileId: sent.video_note.file_id, duration: sent.video_note.duration ?? null };
+  return {
+    fileId: sent.video_note.file_id,
+    duration: sent.video_note.duration ?? null,
+    messageIds: [line.message_id, sent.message_id],
+  };
+}
+
+// Telegram lets a bot delete messages of a private chat (its own and the
+// user's) only within 48 hours of sending.
+const TG_DELETE_WINDOW = 48 * 60 * 60_000;
+
+/**
+ * Removes a chat message from the family's Telegram, if it's still possible.
+ * Best effort: true when Telegram confirmed it, false otherwise (too old, the
+ * family already deleted it, the bot is blocked…) — never throws.
+ */
+export async function deleteFromFamily(
+  telegramId: string | null,
+  message: { tgMessageIds: number[]; createdAt: Date },
+): Promise<boolean> {
+  if (!telegramId || message.tgMessageIds.length === 0) return false;
+  if (Date.now() - message.createdAt.getTime() > TG_DELETE_WINDOW - 60_000) return false;
+  try {
+    await tg("deleteMessages", { chat_id: telegramId, message_ids: message.tgMessageIds });
+    return true;
+  } catch {
+    return false;
+  }
 }

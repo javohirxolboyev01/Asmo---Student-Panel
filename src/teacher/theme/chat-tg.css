@@ -1605,3 +1605,82 @@
     animation: none;
   }
 }
+
+/* ── Message menu (right click / long press): copy, delete ── */
+.tg-msg {
+  -webkit-touch-callout: none;
+}
+@media (hover: none) {
+  /* Long press opens the menu instead of selecting text (copy is in the menu). */
+  .tg-msg {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+.tg-msg.menu-open .tg-bubble,
+.tg-msg.menu-open.round > * {
+  filter: brightness(0.92);
+}
+.tg-menu-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+}
+.tg-menu {
+  position: fixed;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.96);
+  box-shadow:
+    0 6px 24px rgb(0 0 0 / 0.18),
+    0 0 0 0.5px rgb(0 0 0 / 0.08);
+  backdrop-filter: blur(12px);
+  animation: tg-menu-in 0.14s ease-out;
+}
+.dark .tg-menu {
+  background: rgb(33 43 54 / 0.96);
+  box-shadow:
+    0 6px 24px rgb(0 0 0 / 0.45),
+    0 0 0 0.5px rgb(255 255 255 / 0.06);
+}
+.tg-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #000;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.dark .tg-menu button {
+  color: #f5f5f5;
+}
+.tg-menu button svg {
+  width: 19px;
+  height: 19px;
+  color: #707579;
+}
+.tg-menu button:hover {
+  background: rgb(0 0 0 / 0.06);
+}
+.dark .tg-menu button:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+.tg-menu button.danger,
+.tg-menu button.danger svg {
+  color: #e53935;
+}
+@keyframes tg-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
