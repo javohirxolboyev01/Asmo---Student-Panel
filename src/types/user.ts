@@ -1,7 +1,8 @@
 // src/types/user.ts
 export interface User {
   id: string;
-  email: string;
+  /** Students made from the bot have none (they sign in through Telegram). */
+  email: string | null;
   firstName: string;
   lastName: string;
   role: string;

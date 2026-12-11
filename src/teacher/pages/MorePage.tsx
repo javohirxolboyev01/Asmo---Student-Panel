@@ -17,12 +17,14 @@ import {
   User,
   type LucideIcon,
   MessageCircle,
+  UserPlus,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useNotificationsQuery } from "@/hooks/queries/useNotifications";
 import { useChatUnreadQuery } from "@/hooks/queries/useChat";
+import { useSignupsQuery } from "@/hooks/queries/useSignups";
 import { AvatarPickerModal } from "@/components/common/AvatarPickerModal";
 import { ROUTES } from "@/constans/route";
 import { toast, getErrorMessage } from "@/lib/toast";
@@ -64,6 +66,7 @@ export const MorePage = () => {
 
   const unread = notifications?.filter((n) => !n.isRead).length ?? 0;
   const { data: chatUnread = 0 } = useChatUnreadQuery();
+  const { data: signups = [] } = useSignupsQuery();
   const isTeacher = user?.role === "teacher" || user?.role === "admin";
 
   const handleLogout = async () => {
@@ -92,6 +95,7 @@ export const MorePage = () => {
 
   // Warm icon tiles (white glyph on them), grouped as "Boshqaruv" / "Hisob".
   const manage: MenuItem[] = [
+    { to: "/users", icon: UserPlus, color: "#c0582f", label: t("us.su.nav"), hint: t("us.su.subtitle"), badge: signups.length },
     { to: "/chat", icon: MessageCircle, color: "#2e8f8a", label: t("us.chat.nav"), hint: t("us.chat.subtitle"), badge: chatUnread },
     { to: "/tests", icon: ListChecks, color: "#8a58a6", label: t("nav.tests"), hint: t("us.more.hint.tests") },
     { to: "/payments", icon: CreditCard, color: "#3f8a5c", label: t("nav.payments"), hint: t("us.more.hint.payments") },

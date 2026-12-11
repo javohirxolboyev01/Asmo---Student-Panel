@@ -1,8 +1,11 @@
 // src/teacher/pages/StudentsPage.tsx
 // Mock `students` view: header + "+ Talaba", name search, group chips, student cards.
+// "+ Talaba" needs only a name (students sign in through Telegram); most
+// students sign up in the bot themselves and wait on /users (banner on top).
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { AlertTriangle, Plus, Search, Trash2, Users } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { AlertTriangle, ChevronRight, Plus, Search, Trash2, UserPlus, Users } from "lucide-react";
+import { useSignupsQuery } from "@/hooks/queries/useSignups";
 import { useStudentsQuery, useCreateStudentMutation, useDeleteStudentMutation } from "@/hooks/queries/useStudents";
 import { useGroupsQuery } from "@/hooks/queries/useGroups";
 import { Modal } from "@/components/common/Modal";
@@ -16,10 +19,12 @@ import { Avatar, CoinTag, EmptyBox, PageHeader, Skel, Tag } from "../components/
 const NO_GROUP = "__none__";
 /** Cards rendered at first and added per "show more" click (keeps the DOM small). */
 const PAGE_SIZE = 30;
-const EMPTY_FORM = { email: "", password: "", firstName: "", lastName: "", phone: "" };
+const EMPTY_FORM = { firstName: "", lastName: "", phone: "" };
 
 export const StudentsPage = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { data: signups = [] } = useSignupsQuery();
   const [searchQuery, setSearchQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<string>("all");
@@ -62,15 +67,19 @@ export const StudentsPage = () => {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!form.email || !form.password || !form.firstName || !form.lastName) {
+    const firstName = form.firstName.trim();
+    const lastName = form.lastName.trim();
+    if (firstName.length < 2 || lastName.length < 2) {
       setFormError(t("us.fillRequired"));
       return;
     }
     try {
-      await createStudent.mutateAsync({ ...form, phone: form.phone || undefined });
+      const created = await createStudent.mutateAsync({ firstName, lastName, phone: form.phone.trim() || undefined });
       setIsModalOpen(false);
       setForm(EMPTY_FORM);
       toast.success(t("us.people.added"));
+      // Next steps are on their page: a group and the Telegram code.
+      navigate(`/students/${created.id}`);
     } catch (err) {
       const message = getErrorMessage(err, t("common.error"));
       setFormError(message);
@@ -110,6 +119,16 @@ export const StudentsPage = () => {
           </button>
         }
       />
+
+      {signups.length > 0 && (
+        <Link to="/users" className="u-les mb-3.5 min-w-0" style={{ borderColor: "var(--pr)" }}>
+          <span className="u-ib gl shrink-0" aria-hidden="true" style={{ background: "var(--prt)", color: "var(--pr)" }}>
+            <UserPlus className="u-i m" strokeWidth={2} />
+          </span>
+          <b className="min-w-0 flex-1 text-[15px]">{t("us.su.banner", { n: signups.length })}</b>
+          <ChevronRight className="u-i text-u-mu" strokeWidth={2} aria-hidden="true" />
+        </Link>
+      )}
 
       <div>
         <Input
@@ -209,6 +228,7 @@ export const StudentsPage = () => {
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={t("us.people.newStudent")}>
         <form className="grid gap-3.5" onSubmit={handleCreate}>
+          <p className="u-sub !m-0 text-[13.5px]">{t("us.su.createHint")}</p>
           <Input
             label={t("students.firstName")}
             required
@@ -228,22 +248,6 @@ export const StudentsPage = () => {
             placeholder="+998"
             value={form.phone}
             onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          />
-          <Input
-            label={t("students.email")}
-            type="email"
-            required
-            autoComplete="off"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-          />
-          <Input
-            label={t("students.password")}
-            type="password"
-            required
-            autoComplete="new-password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
           />
           {formError && <p className="text-[13px] font-bold text-u-er">{formError}</p>}
           <div className="flex gap-2.5">

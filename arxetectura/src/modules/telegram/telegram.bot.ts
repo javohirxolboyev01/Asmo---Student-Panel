@@ -1,5 +1,9 @@
-// src/modules/telegram/telegram.bot.ts — the student bot: takes the code a
-// teacher gave, links the Telegram account, and opens the student Mini App.
+// src/modules/telegram/telegram.bot.ts — the student bot. A newcomer presses
+// /start and the bot asks their first name, last name and phone; they then
+// wait on the teacher panel's "Foydalanuvchilar" page until a teacher accepts
+// them into a group (telegram.signup.ts), and the bot opens the Mini App.
+// A one-time code from a teacher still links an account directly (fallback:
+// a student the teacher created by hand, or a new phone / Telegram account).
 //
 // Production: webhook at {PUBLIC_APP_URL}/api/telegram/webhook (set on start).
 // Local dev: long polling only with TELEGRAM_POLLING=1, and only with a
@@ -11,6 +15,7 @@ import { prisma } from "../../lib/prisma.js";
 import { tg } from "./telegram.api.js";
 import { looksLikeCode, normalizeCode, redeemLinkCode } from "./telegram.link.js";
 import { receiveFromBot } from "../chat/chat.telegram.js";
+import { newId } from "../../utils/ids.js";
 
 let botUsername = config.telegram.botUsername;
 export const getBotUsername = () => botUsername;
@@ -27,7 +32,7 @@ export const openAppMarkup = () =>
     ? { inline_keyboard: [[{ text: "🚀 Ilovani ochish", style: "success", web_app: { url: appUrl() } }]] }
     : undefined;
 
-const send = (chatId: number, text: string, withAppButton = false) =>
+const send = (chatId: number | string, text: string, withAppButton = false) =>
   tg("sendMessage", {
     chat_id: chatId,
     text,
@@ -35,10 +40,14 @@ const send = (chatId: number, text: string, withAppButton = false) =>
     ...(withAppButton && openAppMarkup() ? { reply_markup: openAppMarkup() } : {}),
   });
 
+/** A message with a custom keyboard (the phone button) or one that removes it. */
+const sendWithKeyboard = (chatId: number, text: string, reply_markup: object) =>
+  tg("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup });
+
 // The welcome banner (public/bot-banner.jpg). After the first upload Telegram
 // gives a file_id, which is reused so the image isn't fetched again each time.
 let bannerFileId = "";
-const sendWithBanner = async (chatId: number, caption: string, withAppButton = false) => {
+const sendWithBanner = async (chatId: number | string, caption: string, withAppButton = false) => {
   const photo = bannerFileId || (appUrl() ? `${appUrl()}/bot-banner.jpg` : "");
   if (!photo) return send(chatId, caption, withAppButton);
   try {
@@ -77,18 +86,159 @@ setInterval(() => {
   for (const [k, v] of failures) if (v.resetAt <= now) failures.delete(k);
 }, 60_000).unref();
 
-const ASK_CODE = [
+// ── Self sign-up: first name → last name → phone → wait for a teacher ──
+
+const NAME_RE = /^\p{L}[\p{L}\p{M}'ʻʼ’`‘\- ]{1,39}$/u;
+/** "javohir" → "Javohir"; the rest is kept as typed ("O'g'iloy", "Abdulla-ugli"). */
+const tidyName = (raw: string) => {
+  const name = raw.replace(/\s+/g, " ").trim();
+  return name.charAt(0).toLocaleUpperCase("uz") + name.slice(1);
+};
+/** Typed phone → "+998901234567"; 9 digits are taken as a local Uzbek number. */
+const tidyPhone = (raw: string) => {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 9) return `+998${digits}`;
+  return digits.length >= 10 && digits.length <= 15 ? `+${digits}` : null;
+};
+
+const PHONE_KEYBOARD = {
+  keyboard: [[{ text: "📱 Raqamimni yuborish", request_contact: true }]],
+  resize_keyboard: true,
+  one_time_keyboard: true,
+  input_field_placeholder: "+998 90 123 45 67",
+};
+const NO_KEYBOARD = { remove_keyboard: true };
+
+const WELCOME = [
   "👋 <b>Assalomu alaykum!</b>",
   "",
   "Bu — <b>Asmo Learning</b> o'quvchilar ilovasi: darslar, uyga vazifalar, testlar va coinlar bir joyda.",
   "",
-  "<b>Qanday boshlash kerak:</b>",
-  "1️⃣ Ustozingizdan <b>8 belgili kod</b> oling",
-  "2️⃣ Kodni shu chatga yuboring, masalan: <code>ABCD-EFGH</code>",
-  "3️⃣ <b>🚀 Ilovani ochish</b> tugmasini bosing",
+  "Ro'yxatdan o'tish 1 daqiqa: ism, familiya va telefon raqamingiz. Keyin ustozingiz sizni guruhingizga qo'shadi.",
   "",
-  "🔒 Kod faqat siz uchun va bir marta ishlatiladi.",
+  "🔑 Ustozingiz <b>8 belgili kod</b> bergan bo'lsa, shunchaki kodni yuboring.",
 ].join("\n");
+const ASK_FIRST = "✍️ <b>Ismingizni</b> yozing:";
+const ASK_LAST = "✍️ <b>Familiyangizni</b> yozing:";
+const ASK_PHONE =
+  "📱 <b>Telefon raqamingizni</b> yuboring: pastdagi <b>«📱 Raqamimni yuborish»</b> tugmasini bosing yoki raqamni yozing (masalan, <code>+998 90 123 45 67</code>).";
+const BAD_NAME = "😕 Iltimos, faqat harflardan iborat haqiqiy ismingizni yozing (2–40 belgi).";
+const BAD_LAST = "😕 Iltimos, faqat harflardan iborat haqiqiy familiyangizni yozing (2–40 belgi).";
+const BAD_PHONE = "😕 Raqam noto'g'ri. Pastdagi tugmani bosing yoki raqamni to'liq yozing: <code>+998 90 123 45 67</code>";
+const WAITING = [
+  "⏳ <b>Ustozingiz hali tasdiqlamadi.</b>",
+  "",
+  "Ustoz sizni guruhga qo'shishi bilan shu yerga xabar keladi va ilova ochiladi.",
+  "",
+  "🔑 Ustozingiz kod bergan bo'lsa, kodni yuboring.",
+].join("\n");
+
+const findSignup = (telegramId: string) => prisma.telegramSignup.findUnique({ where: { telegramId } });
+
+/** /start for someone who isn't a student: (re)starts the questions, or says they're waiting. */
+async function startSignup(chatId: number, from: any) {
+  const telegramId = String(from.id);
+  const existing = await findSignup(telegramId);
+  if (existing?.step === "DONE") return send(chatId, WAITING);
+  const telegramName = [from.first_name, from.last_name].filter(Boolean).join(" ").slice(0, 120);
+  await prisma.telegramSignup.upsert({
+    where: { telegramId },
+    update: { step: "FIRST_NAME", telegramUsername: from.username ?? null, telegramName },
+    create: { id: newId(), telegramId, telegramUsername: from.username ?? null, telegramName },
+  });
+  await sendWithBanner(chatId, WELCOME);
+  await sendWithKeyboard(chatId, ASK_FIRST, NO_KEYBOARD);
+}
+
+/** Everyone who can accept a new student (teachers and admins) gets an in-app notice. */
+async function notifyStaff(firstName: string, lastName: string) {
+  const staff = await prisma.user.findMany({
+    where: { role: { in: ["TEACHER", "ADMIN"] }, status: "ACTIVE" },
+    select: { id: true },
+  });
+  if (!staff.length) return;
+  await prisma.notification.createMany({
+    data: staff.map((u) => ({
+      id: newId(),
+      userId: u.id,
+      type: "SYSTEM",
+      title: "Yangi foydalanuvchi",
+      message: `${firstName} ${lastName} botdan ro'yxatdan o'tdi — «Foydalanuvchilar» sahifasida guruhga qo'shing.`,
+    })),
+  });
+}
+
+async function finishSignup(chatId: number, signupId: string, phone: string) {
+  const done = await prisma.telegramSignup.update({ where: { id: signupId }, data: { phone, step: "DONE" } });
+  await sendWithKeyboard(
+    chatId,
+    [
+      `✅ <b>Rahmat, ${escapeHtml(done.firstName ?? "")}!</b>`,
+      "",
+      "Ma'lumotlaringiz ustozga yuborildi. Ustoz sizni guruhingizga qo'shishi bilan shu yerga xabar keladi va ilovani ochishingiz mumkin bo'ladi.",
+    ].join("\n"),
+    NO_KEYBOARD,
+  );
+  logger.info("Telegram signup completed", { signupId });
+  void notifyStaff(done.firstName ?? "", done.lastName ?? "").catch((error) =>
+    logger.warn("Signup staff notice failed", { error }),
+  );
+}
+
+/** One answer to the current question. */
+async function answerSignup(chatId: number, signup: { id: string; step: string }, text: string) {
+  if (signup.step === "FIRST_NAME" || signup.step === "LAST_NAME") {
+    const first = signup.step === "FIRST_NAME";
+    if (!NAME_RE.test(text.replace(/\s+/g, " ").trim())) return send(chatId, first ? BAD_NAME : BAD_LAST);
+    await prisma.telegramSignup.update({
+      where: { id: signup.id },
+      data: first ? { firstName: tidyName(text), step: "LAST_NAME" } : { lastName: tidyName(text), step: "PHONE" },
+    });
+    return first ? send(chatId, ASK_LAST) : sendWithKeyboard(chatId, ASK_PHONE, PHONE_KEYBOARD);
+  }
+  if (signup.step === "PHONE") {
+    const phone = tidyPhone(text);
+    if (!phone) return sendWithKeyboard(chatId, BAD_PHONE, PHONE_KEYBOARD);
+    return finishSignup(chatId, signup.id, phone);
+  }
+}
+
+/** The "📱 Raqamimni yuborish" button: only the sender's own number counts. */
+async function handleContact(chatId: number, from: any, contact: any) {
+  const signup = await findSignup(String(from.id));
+  if (!signup) return startSignup(chatId, from);
+  if (signup.step === "DONE") return send(chatId, WAITING);
+  if (signup.step !== "PHONE") return answerSignup(chatId, signup, ""); // repeats the current question
+  if (contact.user_id !== from.id)
+    return sendWithKeyboard(chatId, "😕 Iltimos, <b>o'zingizning</b> raqamingizni tugma orqali yuboring.", PHONE_KEYBOARD);
+  const phone = tidyPhone(String(contact.phone_number ?? ""));
+  if (!phone) return sendWithKeyboard(chatId, BAD_PHONE, PHONE_KEYBOARD);
+  return finishSignup(chatId, signup.id, phone);
+}
+
+/** After a teacher accepted the sign-up: welcome into the group, with the app button. */
+export const sendAccepted = (telegramId: string, firstName: string, groupName: string) =>
+  sendWithBanner(
+    telegramId,
+    [
+      `🎉 <b>Tabriklaymiz, ${escapeHtml(firstName)}!</b>`,
+      "",
+      `Siz <b>«${escapeHtml(groupName)}»</b> guruhiga qo'shildingiz ✅`,
+      "",
+      "Ilovani istalgan vaqtda oching:",
+      "• pastdagi <b>🚀 Ilovani ochish</b> tugmasi",
+      "• yoki chat menyusidagi <b>📚 Ilova</b> tugmasi",
+      "",
+      "💬 Ustozga savolingiz bo'lsa, shu chatga yozing — xabar ustozga boradi.",
+    ].join("\n"),
+    true,
+  );
+
+export const sendRejected = (telegramId: string) =>
+  send(
+    telegramId,
+    "ℹ️ Ro'yxatdan o'tish so'rovingiz ustoz tomonidan bekor qilindi. Xato bo'lsa, ustozingizga murojaat qiling yoki /start bosib qaytadan yuboring.",
+  );
 
 const sendLinked = (chatId: number, firstName: string) =>
   sendWithBanner(
@@ -134,8 +284,10 @@ async function handleMessage(message: any) {
     }
   }
 
+  if (message.contact) return handleContact(chatId, from, message.contact);
   if (typeof message.text !== "string") return;
   const text = rawText;
+  const telegramId = String(from.id);
 
   const isStart = /^\/start(\s|$)/.test(text);
   // "/start CODE" comes from a t.me/<bot>?start=CODE link.
@@ -143,7 +295,7 @@ async function handleMessage(message: any) {
 
   if (!payload) {
     const linked = await prisma.user.findFirst({
-      where: { telegramId: String(from.id), role: "STUDENT", status: "ACTIVE" },
+      where: { telegramId, role: "STUDENT", status: "ACTIVE" },
       select: { firstName: true },
     });
     if (linked)
@@ -152,25 +304,43 @@ async function handleMessage(message: any) {
         `👋 Salom, <b>${escapeHtml(linked.firstName)}</b>!\n\nDarslar, vazifalar va testlaringiz sizni kutmoqda. Ilovani pastdagi tugma orqali oching 👇\n\n💬 Ustozga savol bo'lsa, shu chatga yozing.`,
         true,
       );
-    return sendWithBanner(chatId, ASK_CODE);
+    return startSignup(chatId, from);
   }
 
-  if (tooManyFailures(from.id))
-    return send(chatId, "⏳ Juda ko'p noto'g'ri urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
-
+  const signup = await findSignup(telegramId);
+  // Answering a sign-up question (a name, a phone) — unless it is a valid code.
+  const answering = !isStart && !!signup && signup.step !== "DONE";
   const code = normalizeCode(payload);
-  const student = looksLikeCode(code) ? await redeemLinkCode(code, { id: from.id, username: from.username }) : null;
-  if (!student) {
-    recordFailure(from.id);
-    return send(
-      chatId,
-      "😕 <b>Kod topilmadi</b>\n\nKod noto'g'ri yoki muddati o'tgan. Tekshirib qayta yuboring yoki ustozingizdan yangi kod so'rang.",
-    );
+
+  // Codes are tried first. Every miss counts towards the limit — also in the
+  // name questions, so they can't be used to guess codes.
+  if (looksLikeCode(code)) {
+    if (tooManyFailures(from.id)) {
+      if (!answering) return send(chatId, "⏳ Juda ko'p noto'g'ri urinish. 15 daqiqadan keyin qayta urinib ko'ring.");
+    } else {
+      const student = await redeemLinkCode(code, { id: from.id, username: from.username });
+      if (student) {
+        failures.delete(from.id);
+        logger.info("Telegram linked", { userId: student.id });
+        // The phone button may still be showing from the sign-up questions.
+        if (signup?.step === "PHONE")
+          await sendWithKeyboard(chatId, "🔑 Kod qabul qilindi.", NO_KEYBOARD).catch(() => undefined);
+        await sendLinked(chatId, student.firstName);
+        if (!appUrl()) logger.warn("PUBLIC_APP_URL is not an https URL; the bot cannot show the Mini App button");
+        return;
+      }
+      recordFailure(from.id);
+      if (!answering)
+        return send(
+          chatId,
+          "😕 <b>Kod topilmadi</b>\n\nKod noto'g'ri yoki muddati o'tgan. Tekshirib qayta yuboring yoki ustozingizdan yangi kod so'rang.",
+        );
+    }
   }
-  failures.delete(from.id);
-  logger.info("Telegram linked", { userId: student.id });
-  await sendLinked(chatId, student.firstName);
-  if (!appUrl()) logger.warn("PUBLIC_APP_URL is not an https URL; the bot cannot show the Mini App button");
+
+  if (answering) return answerSignup(chatId, signup!, payload);
+  if (signup?.step === "DONE") return send(chatId, WAITING);
+  return startSignup(chatId, from);
 }
 
 /** Handles one Telegram update; never throws (a failing update must not block the others). */
@@ -185,11 +355,11 @@ export async function handleUpdate(update: any) {
 async function configureBot() {
   const me = await tg<{ username: string }>("getMe");
   botUsername = me.username;
-  await tg("setMyCommands", { commands: [{ command: "start", description: "🚀 Ilovani ochish / kod yuborish" }] });
+  await tg("setMyCommands", { commands: [{ command: "start", description: "🚀 Ilovani ochish / ro'yxatdan o'tish" }] });
   // Shown in an empty chat before "Start", and on the bot's profile.
   await tg("setMyDescription", {
     description:
-      "📚 Asmo Learning — o'quvchilar ilovasi.\n\nDarslar, uyga vazifalar, testlar, coinlar va reyting — hammasi Telegram ichida.\n\n▶️ «Start» ni bosing va ustozingiz bergan kodni yuboring.",
+      "📚 Asmo Learning — o'quvchilar ilovasi.\n\nDarslar, uyga vazifalar, testlar, coinlar va reyting — hammasi Telegram ichida.\n\n▶️ «Start» ni bosing va ro'yxatdan o'ting — ustozingiz sizni guruhingizga qo'shadi.",
   });
   await tg("setMyShortDescription", {
     short_description: "Asmo Learning o'quvchilar ilovasi: darslar, testlar, coinlar va reyting 📚",

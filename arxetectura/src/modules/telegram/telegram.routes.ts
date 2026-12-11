@@ -45,8 +45,13 @@ telegramRouter.post(
     const tgUser = verifyInitData(req.body.initData);
     if (!tgUser) return res.status(401).json({ error: "Invalid Telegram data", code: "TELEGRAM_INVALID" });
     const user = await prisma.user.findUnique({ where: { telegramId: String(tgUser.id) } });
-    if (!user || user.role !== "STUDENT" || user.status !== "ACTIVE")
+    if (!user || user.role !== "STUDENT" || user.status !== "ACTIVE") {
+      // Signed up in the bot and waiting for a teacher to accept them.
+      const signup = await prisma.telegramSignup.findUnique({ where: { telegramId: String(tgUser.id) } });
+      if (signup?.step === "DONE")
+        return res.status(404).json({ error: "Waiting for a teacher to accept", code: "TELEGRAM_PENDING" });
       return res.status(404).json({ error: "This Telegram account is not linked", code: "TELEGRAM_NOT_LINKED" });
+    }
     if (tgUser.username && tgUser.username !== user.telegramUsername)
       await prisma.user.update({ where: { id: user.id }, data: { telegramUsername: tgUser.username } });
     res.json({

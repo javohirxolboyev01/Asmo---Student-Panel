@@ -59,22 +59,31 @@ export async function authenticate(email: string, password: string) {
   };
 }
 
+/**
+ * A password nobody knows, for students made without one (they sign in through
+ * Telegram only). Random 32 bytes: never guessable, so a low cost is enough.
+ */
+export const unusablePasswordHash = () => bcrypt.hash(crypto.randomBytes(32).toString("hex"), 8);
+
 export async function register(input: {
-  email: string;
-  password: string;
+  /** Optional for students (Telegram sign-in); staff always have one. */
+  email?: string | null;
+  password?: string | null;
   firstName: string;
   lastName: string;
   phone?: string;
   role?: "student" | "teacher";
 }) {
   const role = input.role === "teacher" ? "TEACHER" : "STUDENT";
-  const email = input.email.trim().toLowerCase();
+  const email = input.email?.trim().toLowerCase() || null;
+  if (role === "TEACHER" && (!email || !input.password)) throw new Error("A teacher needs an email and a password");
+  const passwordHash = input.password ? await bcrypt.hash(input.password, 12) : await unusablePasswordHash();
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
       data: {
         id: id(),
         email,
-        passwordHash: await bcrypt.hash(input.password, 12),
+        passwordHash,
         firstName: input.firstName,
         lastName: input.lastName,
         phone: input.phone,

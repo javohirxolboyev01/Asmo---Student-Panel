@@ -12,6 +12,7 @@ import {
   House,
   ListChecks,
   Menu,
+  UserPlus,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -43,6 +44,7 @@ export const teacherMainNav: TeacherNavItem[] = [
 export const teacherExtraNav: TeacherNavItem[] = [
   { path: "/tests", icon: ListChecks, labelKey: "nav.tests" },
   { path: "/payments", icon: CreditCard, labelKey: "nav.payments" },
+  { path: "/users", icon: UserPlus, labelKey: "us.su.nav" },
 ];
 
 export const teacherMoreNav = more;

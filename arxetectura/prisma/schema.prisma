@@ -227,7 +227,8 @@ model Teacher {
 
 model User {
   id                String              @id
-  email             String              @unique
+  /// Optional for students: they sign in through Telegram only.
+  email             String?             @unique
   passwordHash      String
   firstName         String
   lastName          String
@@ -460,4 +461,25 @@ model LessonReminder {
   sentAt DateTime @default(now())
 
   @@index([sentAt])
+}
+
+/// Someone who pressed /start in the bot and is not a student yet. The bot asks
+/// their first name, last name and phone (step), then they wait on the
+/// teacher panel's "Foydalanuvchilar" page. A teacher accepts them into a
+/// group (a student account is created, linked to this Telegram) or rejects.
+model TelegramSignup {
+  id               String   @id
+  telegramId       String   @unique
+  telegramUsername String?
+  /// The name on their Telegram profile (often a nickname), for reference.
+  telegramName     String   @default("")
+  firstName        String?
+  lastName         String?
+  phone            String?
+  /// FIRST_NAME | LAST_NAME | PHONE | DONE
+  step             String   @default("FIRST_NAME")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([step])
 }

@@ -55,6 +55,8 @@ export async function redeemLinkCode(code: string, telegram: { id: number; usern
       where: { telegramId, id: { not: student.id } },
       data: { telegramId: null, telegramUsername: null, updatedAt: new Date() },
     });
+    // A pending self sign-up from this Telegram is settled by the code.
+    await tx.telegramSignup.deleteMany({ where: { telegramId } });
     return tx.user.update({
       where: { id: student.id },
       data: {

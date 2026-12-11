@@ -15,6 +15,7 @@ import { useTrackNavigationHistory } from "@/hooks/useNavigationHistory";
 import { useNotificationsQuery } from "@/hooks/queries/useNotifications";
 import { usePendingSubmissionsQuery } from "@/hooks/queries/useSubmissions";
 import { useChatUnreadQuery } from "@/hooks/queries/useChat";
+import { useSignupsQuery } from "@/hooks/queries/useSignups";
 import { ChatWidget } from "../components/chat/ChatWidget";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ const LEVELS: [RegExp, number][] = [
   [/^\/profile\/edit$/, 2],
   [/^\/tests\/[^/]+\/(edit|results)$/, 2],
   [/^\/chat\/[^/]+$/, 1],
+  [/^\/users\/[^/]+$/, 1],
   [/^\/(groups|students|submissions)\/[^/]+$/, 1],
   [/^\/tests\/new$/, 1],
   [/^\/(attendance|shop|teachers|notifications|settings)$/, 1],
@@ -92,6 +94,7 @@ export const TeacherLayout = () => {
   const { data: notifications } = useNotificationsQuery();
   const { data: pending } = usePendingSubmissionsQuery();
   const { data: chatUnread = 0 } = useChatUnreadQuery();
+  const { data: signups } = useSignupsQuery();
   // An open chat thread fills the screen: no phone tab bar under the composer.
   const isChatThread = /^\/chat\/[^/]+$/.test(pathname);
   useTrackNavigationHistory();
@@ -109,7 +112,13 @@ export const TeacherLayout = () => {
   const hasUnread = notifications?.some((n) => !n.isRead) ?? false;
   const pendingCount = pending?.length ?? 0;
   const badgeOf = (item: TeacherNavItem) =>
-    item.path === "/grading" ? pendingCount : item.path === "/chat" ? chatUnread : 0;
+    item.path === "/grading"
+      ? pendingCount
+      : item.path === "/chat"
+        ? chatUnread
+        : item.path === "/users"
+          ? (signups?.length ?? 0)
+          : 0;
 
   const railLink = (item: TeacherNavItem) => {
     const on = isNavActive(item, pathname);
@@ -214,7 +223,8 @@ export const TeacherLayout = () => {
                 <item.icon className="u-i" strokeWidth={2} aria-hidden="true" />
               </span>
               <span>{t(item.labelKey)}</span>
-              <Badge count={badgeOf(item)} />
+              {/* Phones reach "Foydalanuvchilar" from "Ko'proq": its count shows there. */}
+              <Badge count={item === teacherMoreNav ? (signups?.length ?? 0) : badgeOf(item)} />
             </Link>
           );
         })}

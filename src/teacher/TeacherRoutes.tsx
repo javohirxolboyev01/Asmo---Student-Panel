@@ -33,6 +33,8 @@ const pages = {
   MorePage: lazyPage(() => import("./pages/MorePage"), "MorePage"),
   ChatPage: lazyPage(() => import("./pages/ChatPage"), "ChatPage"),
   ChatThreadPage: lazyPage(() => import("./pages/ChatThreadPage"), "ChatThreadPage"),
+  SignupsPage: lazyPage(() => import("./pages/SignupsPage"), "SignupsPage"),
+  SignupDetailPage: lazyPage(() => import("./pages/SignupDetailPage"), "SignupDetailPage"),
 };
 
 // Warms the cache behind the bottom-nav tabs so their first visit shows data
@@ -77,6 +79,9 @@ export const TeacherRoutes = () => {
         <Route path="more" element={<pages.MorePage />} />
         <Route path="chat" element={<pages.ChatPage />} />
         <Route path="chat/:studentId" element={<pages.ChatThreadPage />} />
+        {/* People who signed up in the bot, waiting to be put into a group. */}
+        <Route path="users" element={<pages.SignupsPage />} />
+        <Route path="users/:id" element={<pages.SignupDetailPage />} />
         {sharedPanelRoutes}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

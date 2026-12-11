@@ -26,9 +26,8 @@ export const studentService = {
     };
   },
 
+  // Only the name: the student signs in through Telegram with a bot code.
   createStudent: async (payload: {
-    email: string;
-    password: string;
     firstName: string;
     lastName: string;
     phone?: string;

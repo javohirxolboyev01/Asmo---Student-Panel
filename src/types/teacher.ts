@@ -67,7 +67,7 @@ export interface StudentSubmissionEntry {
 export interface StudentDetail {
   student: {
     id: string;
-    email: string;
+    email: string | null;
     firstName: string;
     lastName: string;
     phone: string | null;

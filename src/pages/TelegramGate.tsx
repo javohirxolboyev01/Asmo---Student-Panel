@@ -11,13 +11,23 @@ export const TelegramGate = () => {
   const telegramError = useAuthStore((s) => s.telegramError);
   const isLoading = useAuthStore((s) => s.isLoading);
   const checkAuth = useAuthStore((s) => s.checkAuth);
-  const notLinked = telegramError === "TELEGRAM_NOT_LINKED";
+  const pending = telegramError === "TELEGRAM_PENDING";
+  // Not a student yet (not signed up, or waiting for the teacher): back to the bot.
+  const notLinked = telegramError === "TELEGRAM_NOT_LINKED" || pending;
 
   return (
     <AuthShell subtitle={t("tg.gateTitle")}>
       <div className="au-note">
         <Info className="ic" />
-        <span>{notLinked ? t("tg.notLinked") : telegramError ? t("tg.failed") : t("tg.signedOut")}</span>
+        <span>
+          {pending
+            ? t("tg.pending")
+            : notLinked
+              ? t("tg.notLinked")
+              : telegramError
+                ? t("tg.failed")
+                : t("tg.signedOut")}
+        </span>
       </div>
       {notLinked ? (
         <button className="au-cta" type="button" onClick={closeTelegram}>

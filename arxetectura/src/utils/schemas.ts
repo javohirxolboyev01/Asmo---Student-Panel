@@ -36,10 +36,13 @@ export const paymentData = z.object({
   paidAt: z.coerce.date().nullable().optional(),
 });
 
+// Only the name is needed: students sign in through Telegram (the teacher gives
+// them a bot code). Email + password stay optional for older clients.
+const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 export const studentCreate = z.object({
   body: z.object({
-    email: z.string().trim().toLowerCase().email().max(254),
-    password: z.string().min(6).max(128),
+    email: z.preprocess(blankToUndefined, z.string().trim().toLowerCase().email().max(254).optional()),
+    password: z.preprocess(blankToUndefined, z.string().min(6).max(128).optional()),
     firstName: z.string().trim().min(2).max(60),
     lastName: z.string().trim().min(2).max(60),
     phone: z.string().trim().max(32).optional(),
