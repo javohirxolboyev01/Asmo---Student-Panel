@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button, ButtonVariant } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { useScrollLock } from "@/hooks/useScrollLock";
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -26,12 +27,13 @@ export const ConfirmModal = ({
   onCancel,
 }: ConfirmModalProps) => {
   const { t } = useTranslation();
+  useScrollLock(isOpen);
   if (!isOpen) return null;
 
   const confirmVariant: ButtonVariant = tone === "danger" ? "danger" : "primary";
 
   return (
-    <div className="fixed inset-0 z-[200] grid items-end sm:items-center sm:p-4">
+    <div className="u-modal fixed inset-0 z-[200] grid items-end sm:items-center sm:p-4">
       <div className="u-overlay absolute inset-0 animate-overlay-in" onClick={onCancel} />
       <div className="u-sheet relative w-[calc(100%-16px)] sm:w-full sm:max-w-sm mx-auto mb-[calc(8px+env(safe-area-inset-bottom,0px))] sm:mb-0 rounded-[28px] px-5 pt-6 pb-5 animate-modal-in" role="alertdialog" aria-modal="true" aria-label={title ?? t("common.deleteTitle")}>
         <div className="flex flex-col items-center text-center gap-3">

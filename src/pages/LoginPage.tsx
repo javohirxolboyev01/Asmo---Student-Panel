@@ -1,15 +1,10 @@
 // src/pages/LoginPage.tsx
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ArrowRight, Lock, Mail } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useTranslation } from "@/hooks/useTranslation";
-import {
-  AuthField,
-  AuthShell,
-  RoleSwitch,
-  type AuthRole,
-} from "./auth/AuthShell";
+import { AuthField, AuthShell } from "./auth/AuthShell";
 import { useAuthOptions } from "@/hooks/useAuthOptions";
 import { ApiError } from "@/services/apiClient";
 
@@ -22,12 +17,10 @@ export const LoginPage = () => {
   const isLoading = useAuthStore((state) => state.isLoading);
   const error = useAuthStore((state) => state.error);
   const { t } = useTranslation();
-  const [role, setRole] = useState<AuthRole>("student");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const { data: options } = useAuthOptions();
-  const telegramOnly = !!options?.studentTelegramOnly;
   const botLink = options?.telegramBot
     ? `https://t.me/${options.telegramBot}`
     : null;
@@ -42,14 +35,11 @@ export const LoginPage = () => {
     try {
       await login(cleanEmail, password);
       const loggedInUser = useAuthStore.getState().user;
-      // An admin signs in through the teacher side. With Telegram-only
-      // students the page is staff-only, so there is no role to pick.
-      const expected = telegramOnly ? "teacher" : role;
-      const actual =
-        loggedInUser?.role === "admin" ? "teacher" : loggedInUser?.role;
-      if (loggedInUser && actual !== expected) {
+      // This page is for teachers (and admins) only: students open the app
+      // from the Telegram bot.
+      if (loggedInUser && loggedInUser.role === "student") {
         logout();
-        setLoginError(t("auth.roleMismatch"));
+        setLoginError(t("tg.studentUseBot"));
         return;
       }
       navigate("/");
@@ -64,8 +54,8 @@ export const LoginPage = () => {
 
   return (
     <AuthShell subtitle={t("auth.welcomeBack")}>
-      {/* Students open the app from the Telegram bot, so then the page is staff-only. */}
-      {!telegramOnly && <RoleSwitch role={role} onChange={setRole} />}
+      {/* Staff-only: students open the app from the Telegram bot, so there is
+          no role to pick (and nothing that pops in once settings load). */}
       <form onSubmit={handleSubmit} noValidate>
         <AuthField
           label={t("auth.email")}
@@ -102,23 +92,16 @@ export const LoginPage = () => {
           {loginError || error}
         </p>
 
-        {telegramOnly ? (
-          <p className="au-alt">
-            {t("tg.areYouStudent")}{" "}
-            {botLink ? (
-              <a href={botLink} target="_blank" rel="noreferrer">
-                {t("tg.openFromBot")} →
-              </a>
-            ) : (
-              t("tg.openFromBot")
-            )}
-          </p>
-        ) : (
-          <p className="au-alt">
-            {t("auth.noAccount")}{" "}
-            <Link to="/register">{t("auth.register")}</Link>
-          </p>
-        )}
+        <p className="au-alt">
+          {t("tg.areYouStudent")}{" "}
+          {botLink ? (
+            <a href={botLink} target="_blank" rel="noreferrer">
+              {t("tg.openFromBot")} →
+            </a>
+          ) : (
+            t("tg.openFromBot")
+          )}
+        </p>
       </form>
     </AuthShell>
   );

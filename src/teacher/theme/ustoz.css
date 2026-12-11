@@ -51,15 +51,23 @@
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
-  background:
-    radial-gradient(1100px 480px at 12% -8%, var(--glow), transparent 65%),
-    var(--bg);
-  background-attachment: fixed;
   color: var(--tx);
   font: 500 16px/1.45 var(--u-font);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overflow-x: clip; /* clip (not hidden) keeps the sticky bar working */
+}
+/* The page background lives on its own fixed layer: `background-attachment:
+ * fixed` made phones repaint the whole page on every scroll frame (jitter). */
+.us::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1100px 480px at 12% -8%, var(--glow), transparent 65%),
+    var(--bg);
 }
 .dark .us {
   color-scheme: dark;
@@ -404,13 +412,16 @@
     transform 0.15s var(--ease),
     box-shadow 0.2s;
 }
-a.u-tile:hover,
-button.u-tile:hover,
-.u-gcard:hover,
-a.u-les:hover,
-button.u-les:hover,
-button.u-nt:hover {
-  box-shadow: var(--sh-hover);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  a.u-tile:hover,
+  button.u-tile:hover,
+  .u-gcard:hover,
+  a.u-les:hover,
+  button.u-les:hover,
+  button.u-nt:hover {
+    box-shadow: var(--sh-hover);
+  }
 }
 a.u-tile:active,
 button.u-tile:active,
@@ -448,16 +459,19 @@ button.u-nt:active {
   background: var(--sf2);
   box-shadow: none;
 }
-a.u-row:hover,
-button.u-row:hover {
-  box-shadow: var(--sh-hover);
-}
-.u-card a.u-row:hover,
-.u-card button.u-row:hover,
-.u-sheet a.u-row:hover,
-.u-sheet button.u-row:hover {
-  box-shadow: none;
-  background: var(--prt);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  a.u-row:hover,
+  button.u-row:hover {
+    box-shadow: var(--sh-hover);
+  }
+  .u-card a.u-row:hover,
+  .u-card button.u-row:hover,
+  .u-sheet a.u-row:hover,
+  .u-sheet button.u-row:hover {
+    box-shadow: none;
+    background: var(--prt);
+  }
 }
 a.u-row:active,
 button.u-row:active {
@@ -499,8 +513,11 @@ button.u-row:active {
     box-shadow 0.2s,
     filter 0.2s;
 }
-.u-btn:hover:not(:disabled) {
-  filter: brightness(1.05);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-btn:hover:not(:disabled) {
+    filter: brightness(1.05);
+  }
 }
 .u-btn:active:not(:disabled) {
   transform: scale(0.97);
@@ -520,10 +537,13 @@ button.u-row:active {
   color: var(--tx);
   box-shadow: inset 0 0 0 1.5px var(--fieldln);
 }
-.u-btn.line:hover:not(:disabled) {
-  color: var(--pr);
-  box-shadow: inset 0 0 0 1.5px rgb(var(--u-prf2) / 0.6);
-  filter: none;
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-btn.line:hover:not(:disabled) {
+    color: var(--pr);
+    box-shadow: inset 0 0 0 1.5px rgb(var(--u-prf2) / 0.6);
+    filter: none;
+  }
 }
 .u-btn.er {
   background: var(--ert);
@@ -580,9 +600,12 @@ button.u-row:active {
   height: max(100%, 44px);
   transform: translate(-50%, -50%);
 }
-.u-ib:hover:not(:disabled):not(.gl) {
-  background: var(--prt);
-  color: var(--pr);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-ib:hover:not(:disabled):not(.gl) {
+    background: var(--prt);
+    color: var(--pr);
+  }
 }
 .u-ib:active:not(:disabled) {
   transform: scale(0.93);
@@ -596,17 +619,23 @@ button.u-row:active {
   background: var(--ert);
   color: var(--er);
 }
-.u-ib:not(.gl):has([class*="lucide-trash"]):hover:not(:disabled) {
-  background: var(--erf);
-  color: #fff;
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-ib:not(.gl):has([class*="lucide-trash"]):hover:not(:disabled) {
+    background: var(--erf);
+    color: #fff;
+  }
 }
 /* Glass icon button on a coloured hero */
 .u-ib.gl {
   background: rgb(255 255 255 / 0.2);
   color: #fff;
 }
-.u-ib.gl:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.32);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-ib.gl:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.32);
+  }
 }
 
 /* ══════════ Chips, tags, coins ══════════ */
@@ -649,10 +678,13 @@ button.u-row:active {
     color 0.2s,
     transform 0.12s;
 }
-a.u-chip:hover,
-button.u-chip:hover:not(.sel) {
-  background: var(--prt);
-  color: var(--pr);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  a.u-chip:hover,
+  button.u-chip:hover:not(.sel) {
+    background: var(--prt);
+    color: var(--pr);
+  }
 }
 button.u-chip:active,
 a.u-chip:active {
@@ -807,8 +839,11 @@ a.u-chip:active {
     color 0.2s,
     box-shadow 0.2s;
 }
-.u-seg button:hover {
-  color: var(--tx);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-seg button:hover {
+    color: var(--tx);
+  }
 }
 .u-seg .on,
 .u-seg .on:hover {
@@ -1371,8 +1406,11 @@ a.u-chip:active {
   text-decoration: none;
   transition: background-color 0.15s;
 }
-.u-mn:hover {
-  background: var(--sf2);
+/* Mouse only: on touch screens :hover sticks to the last tapped item. */
+@media (hover: hover) {
+  .u-mn:hover {
+    background: var(--sf2);
+  }
 }
 .u-mn:active {
   background: var(--prt);
@@ -1859,3 +1897,76 @@ a.u-chip:active {
   }
 }
 
+
+/* ══════════ Phones: like an app (same as the student panel) ══════════
+ * lib/viewport.ts sets `html.kb-open` while the keyboard is up and
+ * --vvh / --vv-top to the part of the screen that's still visible. */
+
+/* No sideways drag and no rubber-band bounce shaking the sticky bars.
+ * `clip`, not `hidden`: hidden would break the sticky top bar. */
+html:has(.us),
+body:has(.us) {
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+}
+.us {
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 959px) {
+  /* A focused field scrolled into view lands below the frosted top bar and
+   * above the tab bar, not under them. */
+  html:has(.us) {
+    scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: 96px;
+  }
+  /* The tab bar would otherwise ride on top of the keyboard, covering the
+   * field and its button. */
+  html.kb-open .u-bn {
+    display: none;
+  }
+  html.kb-open .u-app {
+    padding-bottom: 24px;
+  }
+}
+
+/* Sheets and dialogs fit in the visible area above the keyboard, so their
+ * fields and buttons are never hidden under it (iOS slides the keyboard over
+ * the page instead of shrinking it). */
+html.kb-open .u-modal {
+  top: var(--vv-top, 0px);
+  bottom: auto;
+  height: var(--vvh, 100%);
+}
+html.kb-open .u-modal > .u-sheet {
+  max-height: calc(var(--vvh, 100dvh) - 8px);
+}
+@media (max-width: 639px) {
+  html.kb-open .u-modal > .u-sheet {
+    padding-bottom: 0;
+  }
+}
+
+/* An open sheet: the page behind it stays put, and scrolling inside the
+ * sheet never drags the page along. */
+html.u-lock,
+html.u-lock body {
+  overflow: hidden;
+}
+.u-modal,
+.u-modal > .u-sheet {
+  overscroll-behavior: contain;
+}
+
+/* Long-press on a button, tab or picture shouldn't pop up the browser's
+ * link / image menu — it's an app. Text in cards stays selectable. */
+.us a,
+.us button,
+.us img,
+.u-bn {
+  -webkit-touch-callout: none;
+}
+.us img {
+  -webkit-user-drag: none;
+}

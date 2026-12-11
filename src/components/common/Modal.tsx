@@ -4,6 +4,7 @@
 import { X } from "lucide-react";
 import { ReactNode, useEffect } from "react";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useScrollLock } from "@/hooks/useScrollLock";
 
 interface ModalProps {
   isOpen: boolean;
@@ -21,11 +22,12 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = "sm:max-w-[
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, onClose]);
+  useScrollLock(isOpen);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] grid items-end sm:items-center sm:p-4">
+    <div className="u-modal fixed inset-0 z-[100] grid items-end sm:items-center sm:p-4">
       <div className="u-overlay absolute inset-0 animate-overlay-in" onClick={onClose} />
       <div
         role="dialog"
