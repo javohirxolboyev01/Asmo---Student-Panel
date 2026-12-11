@@ -1110,9 +1110,15 @@
   animation: tg-fade 0.15s ease-out;
   pointer-events: none;
 }
+.tg-vrec-box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(80vw, 48vh, 330px);
+}
 .tg-vrec-cam {
   position: relative;
-  width: min(80%, 48vh, 330px);
+  width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 50%;
@@ -1130,6 +1136,41 @@
 .tg-vrec-cam canvas {
   width: 100%;
   height: 100%;
+  transition: filter 0.2s;
+}
+/* Switching cameras: blur the held frame, like Telegram. */
+.tg-vrec-cam.flip canvas {
+  filter: blur(14px) brightness(0.85);
+}
+/* Front ↔ back camera, in the empty corner under the circle. */
+.tg-vrec-flip {
+  position: absolute;
+  left: 2%;
+  bottom: 2%;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: tg-pop 0.2s ease-out;
+  transition:
+    transform 0.25s,
+    opacity 0.15s;
+}
+.tg-vrec-flip:active {
+  transform: scale(0.9);
+}
+.tg-vrec-flip:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .tg-vrec-cam svg {
   position: absolute;
@@ -1503,5 +1544,64 @@
   from {
     opacity: 0;
     transform: translateY(-100%);
+  }
+}
+
+/* ══════════ Phones: the thread covers the whole screen ══════════ */
+/* ChatThreadPage keeps top/height equal to the visible viewport (keyboard). */
+.tg-full {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overscroll-behavior: none;
+  animation: tg-full-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes tg-full-in {
+  from {
+    transform: translateX(24%);
+    opacity: 0.4;
+  }
+}
+.tg-chat.full {
+  border: 0;
+  border-radius: 0;
+}
+.tg-chat.full .tg-head {
+  min-height: calc(56px + env(safe-area-inset-top, 0px));
+  padding: calc(6px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 6px
+    max(4px, env(safe-area-inset-left, 0px));
+}
+.tg-chat.full .tg-list {
+  padding-left: max(10px, env(safe-area-inset-left, 0px));
+  padding-right: max(10px, env(safe-area-inset-right, 0px));
+}
+.tg-chat.full .tg-bar {
+  padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px))
+    max(8px, env(safe-area-inset-left, 0px));
+}
+.tg-chat.full .tg-off {
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.tg-chat.full .tg-down {
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+.tg-full[data-kb] .tg-chat.full .tg-down {
+  bottom: 76px;
+}
+.tg-full[data-kb] .tg-chat.full .tg-bar {
+  padding-bottom: 8px;
+}
+.tg-full[data-kb] .tg-chat.full .tg-off {
+  padding-bottom: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tg-full {
+    animation: none;
   }
 }

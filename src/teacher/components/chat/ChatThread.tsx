@@ -165,11 +165,14 @@ export const ChatThread = ({
   studentId,
   onBack,
   compact = false,
+  full = false,
 }: {
   studentId: string;
-  /** Desktop chat window: back to the thread list inside the window. */
+  /** Back to the thread list (laptop chat window, phone full-screen page). */
   onBack?: () => void;
   compact?: boolean;
+  /** Phones: covers the whole screen (no frame, safe-area padding). */
+  full?: boolean;
 }) => {
   const { t } = useTranslation();
   const { data, isLoading, error, refetch } = useChatThreadQuery(studentId);
@@ -282,9 +285,17 @@ export const ChatThread = ({
     };
   };
 
+  const chatCls = ["tg-chat", compact && "compact", full && "full"].filter(Boolean).join(" ");
+  const backBtn = onBack && (
+    <button type="button" className="tg-head-btn" onClick={onBack} aria-label={t("common.back")}>
+      <ChevronLeft className="tg-ic l" strokeWidth={2.2} />
+    </button>
+  );
+
   if (isLoading) {
     return (
-      <div className={compact ? "tg-chat compact" : "tg-chat"}>
+      <div className={chatCls}>
+        {full && <div className="tg-head">{backBtn}</div>}
         <div className="tg-list">
           <div className="grid flex-1 content-end gap-3 p-4">
             <Skel className="h-12 w-2/3 rounded-[16px]" />
@@ -296,13 +307,21 @@ export const ChatThread = ({
     );
   }
   if (error || !student) {
-    return (
+    const box = (
       <EmptyBox
         tone="er"
         icon={AlertTriangle}
         title={getErrorMessage(error, t("common.error"))}
         action={<Button onClick={() => refetch()}>{t("common.retry")}</Button>}
       />
+    );
+    return full ? (
+      <div className={chatCls}>
+        <div className="tg-head">{backBtn}</div>
+        <div className="tg-list justify-center">{box}</div>
+      </div>
+    ) : (
+      box
     );
   }
 
@@ -336,13 +355,9 @@ export const ChatThread = ({
     }));
 
   return (
-    <div className={compact ? "tg-chat compact" : "tg-chat"} ref={setStage}>
+    <div className={chatCls} ref={setStage}>
       <div className="tg-head">
-        {onBack && (
-          <button type="button" className="tg-head-btn" onClick={onBack} aria-label={t("common.back")}>
-            <ChevronLeft className="tg-ic l" strokeWidth={2.2} />
-          </button>
-        )}
+        {backBtn}
         <Avatar name={name} src={student.avatar} seed={student.id} size="s" />
         <div className="min-w-0 flex-1">
           <b className="tg-head-name">{name}</b>
