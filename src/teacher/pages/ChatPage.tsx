@@ -9,7 +9,7 @@ import { ChatList } from "../components/chat/ChatList";
 export const ChatPage = () => {
   const { t } = useTranslation();
   return (
-    <div>
+    <div className="tg-chat-page">
       <PageHeader title={t("us.chat.title")} subtitle={t("us.chat.subtitle")} />
       <ChatList />
     </div>

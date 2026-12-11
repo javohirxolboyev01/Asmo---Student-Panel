@@ -97,6 +97,7 @@ export const TeacherLayout = () => {
   const { data: signups } = useSignupsQuery();
   // An open chat thread fills the screen: no phone tab bar under the composer.
   const isChatThread = /^\/chat\/[^/]+$/.test(pathname);
+  const isChatList = pathname === "/chat";
   useTrackNavigationHistory();
   useThemeColor();
   const transition = usePageTransition(pathname);
@@ -138,7 +139,7 @@ export const TeacherLayout = () => {
 
   return (
     <div className="us">
-      <div className={isChatThread ? "u-app is-chat" : "u-app"}>
+      <div className={cn("u-app", isChatThread && "is-chat", isChatList && "is-chat-list")}>
         <aside className="u-side" aria-label={t("us.navLabel")}>
           <Link to="/" className="u-logo">
             <span className="u-bm">

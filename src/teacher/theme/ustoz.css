@@ -1970,3 +1970,52 @@ html.u-lock body {
 .us img {
   -webkit-user-drag: none;
 }
+
+/* Chat list page on phones: no page scroll. The search + accounts card fills
+ * the screen between the top bar and the tab bar; only the list scrolls. The
+ * large title is hidden (the top bar shows the compact "Chat" title). */
+@media (max-width: 599px) {
+  .u-app.is-chat-list {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .u-app.is-chat-list > .min-w-0 {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .u-app.is-chat-list .u-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    /* Room for the floating tab bar (≈64px tall, 10px off the bottom) + a gap. */
+    padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .u-app.is-chat-list .u-view,
+  .u-app.is-chat-list .tg-chat-page,
+  .u-app.is-chat-list .tg-chats {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .u-app.is-chat-list .tg-chat-page .u-hd {
+    display: none;
+  }
+  .u-app.is-chat-list .tg-search {
+    flex: none;
+  }
+  .u-app.is-chat-list .tg-rows {
+    flex: 1;
+    min-height: 0;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
