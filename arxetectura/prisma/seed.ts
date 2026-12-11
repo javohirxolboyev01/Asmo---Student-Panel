@@ -27,11 +27,16 @@ function credentials(prefix: 'ADMIN' | 'TEACHER', localEmail: string, localPassw
 
 async function main() {
   const admin = credentials('ADMIN', 'admin@asmo.uz', 'admin123');
-  if (!admin)
-    throw new Error('Remote database: set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (weak defaults are only for localhost).');
+  const teacherOnly = !admin && Boolean(env.SEED_TEACHER_EMAIL && env.SEED_TEACHER_PASSWORD);
+  if (!admin && !teacherOnly)
+    throw new Error(
+      'Remote database: set SEED_ADMIN_EMAIL/SEED_ADMIN_PASSWORD and/or SEED_TEACHER_EMAIL/SEED_TEACHER_PASSWORD (weak defaults are only for localhost).',
+    );
 
-  const existingAdmin = await prisma.user.findUnique({ where: { email: admin.email } });
-  if (existingAdmin) {
+  const existingAdmin = admin ? await prisma.user.findUnique({ where: { email: admin.email } }) : null;
+  if (!admin) {
+    console.log('No admin requested, creating the teacher only.');
+  } else if (existingAdmin) {
     await prisma.user.update({ where: { id: existingAdmin.id }, data: { role: 'ADMIN', status: 'ACTIVE', updatedAt: new Date() } });
     console.log(`Admin already existed, ensured ADMIN role: ${admin.email} (password unchanged)`);
   } else {
